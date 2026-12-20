@@ -1,3 +1,20 @@
+> **This is an unofficial fork of [Polychromatic](https://github.com/polychromatic/polychromatic).**
+> It adds a window to pair and unpair a mouse on the receiver of a Razer
+> DeathStalker V2 Pro TKL, and is proposed to the project in
+> [pull request 634](https://github.com/polychromatic/polychromatic/pull/634).
+> The window itself comes from [pull request 633](https://github.com/polychromatic/polychromatic/pull/633);
+> this fork makes it work for a keyboard's receiver. Tested with one setup: that
+> keyboard with a DeathAdder V2 X HyperSpeed.
+>
+> It needs the driver and daemon from [SoloSaftis/openrazer](https://github.com/SoloSaftis/openrazer).
+> Install those first, then on Arch Linux:
+>
+>     git clone https://github.com/SoloSaftis/polychromatic.git
+>     cd polychromatic/packaging/arch && makepkg -si
+>
+> Please report problems with Polychromatic itself to the original project, and
+> only after trying the official version.
+
 ![Polychromatic](.github/logo.svg)
 
 An open source RGB lighting management front-end application to customise
