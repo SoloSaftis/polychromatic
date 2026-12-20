@@ -998,7 +998,7 @@ class DevicesTab(shared.TabData):
             except mcpserver.MCPError as e:
                 problem = str(e)
 
-        intro = self._("Lets an AI assistant, such as Claude Code, read and change your Razer devices. It runs on this computer, and only while the assistant uses it.")
+        intro = self._("Lets an AI assistant, on this computer or online, read and change your Razer devices. The server itself runs only on this computer.")
         if not info:
             _group(self._("MCP Server"), [("", [_text(intro)]),
                                           (self._("Status"), [_text(problem), _button(self._("How to Install"), "external", lambda: webbrowser.open(self.MCP_URL))])])
@@ -1012,25 +1012,36 @@ class DevicesTab(shared.TabData):
             (self._("Location"), [_text(path)]),
         ])
 
-        entry = mcpserver.get_claude_entry()
-        if entry == [path]:
-            claude = [_text(self._("Connected. New sessions can use it.")), _button(self._("Disconnect"), "cancel", self._disconnect_mcp)]
-        elif not mcpserver.find_claude():
-            claude = [_text(self._("Not installed"), enabled=False)]
-        elif entry:
-            claude = [_text(self._("Connected to another copy: {0}").format(" ".join(entry))),
-                      _button(self._("Use This One"), "refresh", lambda: self._change_mcp(lambda: mcpserver.connect_claude(path)))]
+        rows = []
+        missing = []
+        for program in mcpserver.get_programs():
+            if program.is_installed():
+                rows.append((program.name, self._get_mcp_program_widgets(program, path, _text, _button)))
+            else:
+                missing.append(program.name)
+        if missing:
+            rows.append((self._("Not Found"), [_text(", ".join(missing), enabled=False)]))
+        _group(self._("Connect an AI Program"), rows)
+
+        def _copy(button, get_text):
+            try:
+                QApplication.clipboard().setText(get_text(path))
+                button.setText(self._("Copied"))
+            except mcpserver.MCPError as e:
+                self.widgets.open_dialog(self.widgets.dialog_error, self._("AI Assistant (MCP)"), str(e))
+
+        copy_command = _button(self._("Copy Configuration"), "clone", lambda: _copy(copy_command, mcpserver.get_config))
+        copy_address = _button(self._("Copy Address and Password"), "clone", lambda: _copy(copy_address, mcpserver.get_address_config))
+        if mcpserver.is_address_on():
+            address = [_text(self._("On. For programs in a sandbox, such as Flatpak, or that ask for a URL. Only this computer can reach it, with the password.")),
+                       copy_address, _button(self._("Turn Off"), "cancel", lambda: self._change_mcp(lambda: mcpserver.set_address(False)))]
         else:
-            claude = [_text(self._("Not connected")), _button(self._("Connect"), "ok", lambda: self._change_mcp(lambda: mcpserver.connect_claude(path)))]
-
-        def _copy():
-            QApplication.clipboard().setText(mcpserver.get_config(path))
-            copy_button.setText(self._("Copied"))
-
-        copy_button = _button(self._("Copy Configuration"), "clone", _copy)
-        _group(self._("Connect an AI Assistant"), [
-            ("Claude Code", claude),
-            (self._("Other Programs"), [_text(self._("Add this to the program's MCP settings.")), copy_button]),
+            address = [_text(self._("Off. For programs in a sandbox, such as Flatpak, or that ask for a URL.")),
+                       _button(self._("Turn On"), "ok", lambda: self._change_mcp(lambda: mcpserver.set_address(True)))]
+        _group(self._("Any Other Program"), [
+            (self._("Command"), [_text(self._("Works with every program that supports MCP. Add this to its MCP settings.")), copy_command]),
+            (self._("Local Address"), address),
+            (self._("Local Models"), [_text(self._("Models in Ollama or llama.cpp work through a program that supports both them and MCP. The model must support tools."))]),
         ])
 
         tools = QTreeWidget()
@@ -1050,6 +1061,23 @@ class DevicesTab(shared.TabData):
         layout.addStretch()
         self.set_cursor_normal()
 
+    def _get_mcp_program_widgets(self, program, path, _text, _button):
+        """
+        Returns the state of an AI program, and a button to change it.
+        """
+        def _connect():
+            self._change_mcp(lambda: program.connect(path))
+
+        state = program.get_state(path)
+        if state == "connected" and program.uses_address and not mcpserver.is_address_on():
+            return [_text(self._("Connected, but the local address is off")), _button(self._("Turn On"), "ok", _connect)]
+        if state == "connected":
+            return [_text(self._("Connected. Restart the program or start a new session to use it.")),
+                    _button(self._("Disconnect"), "cancel", lambda: self._disconnect_mcp(program))]
+        if state == "other":
+            return [_text(self._("Connected to another copy or with other settings")), _button(self._("Use This One"), "refresh", _connect)]
+        return [_text(self._("Not connected")), _button(self._("Connect"), "ok", _connect)]
+
     def _change_mcp(self, change):
         """
         Connect or disconnect the MCP server, then show the new state.
@@ -1060,17 +1088,17 @@ class DevicesTab(shared.TabData):
         except mcpserver.MCPError as e:
             self.set_cursor_normal()
             self.widgets.open_dialog(self.widgets.dialog_error, self._("AI Assistant (MCP)"),
-                                     self._("The connection to Claude Code couldn't be changed."), details=str(e))
+                                     self._("The connection couldn't be changed."), details=str(e))
         self.open_mcp_server()
 
-    def _disconnect_mcp(self):
+    def _disconnect_mcp(self, program):
         self.widgets.open_dialog(self.widgets.dialog_warning,
                                  self._("AI Assistant (MCP)"),
-                                 self._("Disconnect the MCP server from Claude Code?"),
-                                 self._("New sessions can't control your devices. You can connect it again here."),
+                                 self._("Disconnect the MCP server from {0}?").format(program.name),
+                                 self._("It can't control your devices after a restart. You can connect it again here."),
                                  buttons=[QMessageBox.StandardButton.Yes, QMessageBox.StandardButton.Cancel],
                                  default_button=QMessageBox.StandardButton.Cancel,
-                                 actions={QMessageBox.StandardButton.Yes: lambda: self._change_mcp(mcpserver.disconnect_claude)})
+                                 actions={QMessageBox.StandardButton.Yes: lambda: self._change_mcp(program.disconnect)})
 
     def show_device_info(self):
         """

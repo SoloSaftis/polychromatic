@@ -7,7 +7,8 @@
 > keyboard with a DeathAdder V2 X HyperSpeed.
 >
 > It also has a page for [OpenRazer's MCP server](https://github.com/SoloSaftis/openrazer/blob/multi-device-receiver/mcp/README.md),
-> which lets an AI assistant control the devices: **AI Assistant (MCP)** in the sidebar.
+> which lets an AI program control the devices, with online or local models:
+> **AI Assistant (MCP)** in the sidebar.
 >
 > It needs the driver and daemon from [SoloSaftis/openrazer](https://github.com/SoloSaftis/openrazer).
 > Install those first, then on Arch Linux:
