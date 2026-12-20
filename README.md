@@ -16,6 +16,13 @@
 >     git clone https://github.com/SoloSaftis/polychromatic.git
 >     cd polychromatic/packaging/arch && makepkg -si
 >
+> **After updates:** a system update can replace this version with the official one.
+> To prevent that, add `polychromatic` to `IgnorePkg` in `/etc/pacman.conf`. Python and
+> Qt still update. If Polychromatic stops opening after a big Python update, such as
+> 3.14 to 3.15, rebuild it in the same folder with `makepkg -Csif`. The
+> [OpenRazer daemon](https://github.com/SoloSaftis/openrazer/blob/multi-device-receiver/receiver/README.md)
+> needs the same.
+>
 > Please report problems with Polychromatic itself to the original project, and
 > only after trying the official version.
 
