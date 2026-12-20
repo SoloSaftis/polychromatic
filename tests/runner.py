@@ -10,6 +10,7 @@ import internals
 import bulkapply
 import effects
 import fx
+import mcp_server
 import middleman
 import wireless_pairing
 
@@ -20,6 +21,7 @@ suite.addTests(loader.loadTestsFromModule(internals))
 suite.addTests(loader.loadTestsFromModule(bulkapply))
 suite.addTests(loader.loadTestsFromModule(effects))
 suite.addTests(loader.loadTestsFromModule(fx))
+suite.addTests(loader.loadTestsFromModule(mcp_server))
 suite.addTests(loader.loadTestsFromModule(middleman))
 suite.addTests(loader.loadTestsFromModule(wireless_pairing))
 

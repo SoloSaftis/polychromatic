@@ -51,6 +51,7 @@ class MenuBar(PolychromaticBase):
         # -- Tools
         self._bind_item("actionRestartTrayApplet", self.restart_tray_applet)
         self._bind_item("actionProcessViewer", self.open_process_viewer)
+        self._bind_item("actionMCPServer", self.open_mcp_server)
 
         # -- Tools > OpenRazer
         self._bind_item("actionOpenRazerWebsite", self.openrazer.website)
@@ -111,6 +112,7 @@ class MenuBar(PolychromaticBase):
         _set_icon("actionTroubleshootOpenRazer", "emblems", "utility")
         _set_icon("actionRestartTrayApplet", "general", "tray-applet")
         _set_icon("actionProcessViewer", "emblems", "software")
+        _set_icon("actionMCPServer", "emblems", "software")
 
         # -- Tools/OpenRazer
         _set_icon("actionOpenRazerWebsite", "general", "external")
@@ -139,6 +141,10 @@ class MenuBar(PolychromaticBase):
 
     def new_preset_now(self):
         print("stub:menubar.new_preset_now")
+
+    def open_mcp_server(self):
+        self.mainwindow.findChild(QAction, "actionDevices").trigger()
+        self.appdata.tab_devices.open_mcp_server()
 
     def hide_menu_bar(self):
         """

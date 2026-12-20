@@ -671,6 +671,8 @@
     <addaction name="separator"/>
     <addaction name="actionRestartTrayApplet"/>
     <addaction name="actionProcessViewer"/>
+    <addaction name="separator"/>
+    <addaction name="actionMCPServer"/>
    </widget>
    <widget class="QMenu" name="menuEdit">
     <property name="title">
@@ -926,6 +928,15 @@
    </property>
    <property name="text">
     <string>Restart Tray Applet</string>
+   </property>
+  </action>
+  <action name="actionMCPServer">
+   <property name="icon">
+    <iconset theme="applications-development">
+     <normaloff>.</normaloff>.</iconset>
+   </property>
+   <property name="text">
+    <string>AI Assistant (MCP)</string>
    </property>
   </action>
   <action name="actionProcessViewer">

@@ -14,7 +14,7 @@ import webbrowser
 
 from PyQt6.QtCore import QMargins, QSize, Qt, QThread, QTimer
 from PyQt6.QtGui import QAction, QIcon
-from PyQt6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox,
+from PyQt6.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, QCheckBox,
                              QComboBox, QDialog, QDialogButtonBox, QHBoxLayout,
                              QLabel, QMessageBox, QPushButton, QRadioButton,
                              QSizePolicy, QSlider, QTableWidget, QTableWidgetItem,
@@ -24,7 +24,7 @@ from PyQt6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox,
 from polychromatic.backends._backend import compare_version_strings
 from polychromatic.procpid import DeviceSoftwareState
 
-from .. import bulkapply, common
+from .. import bulkapply, common, mcpserver
 from ..backends._backend import Backend as Backend
 from ..qt.flowlayout import FlowLayout as QFlowLayout
 from . import shared
@@ -39,6 +39,8 @@ class DevicesTab(shared.TabData):
     """
     Allows the user to quickly change the existing state of the device right now.
     """
+    MCP_URL = "https://github.com/SoloSaftis/openrazer/blob/multi-device-receiver/mcp/README.md"
+
     def __init__(self, appdata):
         super().__init__(appdata)
         self.special_controls = SpecialControls(appdata)
@@ -78,6 +80,12 @@ class DevicesTab(shared.TabData):
         tasks_branch.section = None
         devices_branch.section = None
         tasks_branch.child(0).section = "apply-to-all"
+        if tasks_branch.childCount() == 1:
+            mcp_item = QTreeWidgetItem()
+            mcp_item.setText(0, self._("AI Assistant (MCP)"))
+            mcp_item.setIcon(0, QIcon(common.get_icon("emblems", "software")))
+            mcp_item.section = "mcp-server"
+            tasks_branch.addChild(mcp_item)
 
         # Recache the device list
         self.SidebarTree.parent().show()
@@ -128,11 +136,8 @@ class DevicesTab(shared.TabData):
             item.device_item = device
             devices_branch.addChild(item)
 
-        # Only show tasks when there are multiple devices present
-        if len(device_list) > 1:
-            tasks_branch.setHidden(False)
-        else:
-            tasks_branch.setHidden(True)
+        # Only show this task when there are multiple devices present
+        tasks_branch.child(0).setHidden(len(device_list) < 2)
 
         # Backends loaded, but no usable devices
         if len(device_list) == 0 and len(unknown_device_list) > 0:
@@ -165,6 +170,8 @@ class DevicesTab(shared.TabData):
         """
         if item.section == "apply-to-all":
             self.open_apply_to_all()
+        elif item.section == "mcp-server":
+            self.open_mcp_server()
         elif item.section == "device-unknown":
             self.open_unknown_device(item.device_item)
         elif item.section == "device":
@@ -949,6 +956,121 @@ class DevicesTab(shared.TabData):
 
         layout.addStretch()
         self.set_cursor_normal()
+
+    def open_mcp_server(self):
+        """
+        Show the MCP server, which lets an AI assistant control the devices.
+        """
+        self.set_cursor_busy()
+        layout = self.Contents.layout()
+        layout.setContentsMargins(15, 15, 15, 15)
+        shared.clear_layout(layout)
+
+        # Also opened from the menu bar
+        self.SidebarTree.setCurrentItem(self.SidebarTree.invisibleRootItem().child(0).child(1))
+
+        def _text(text, enabled=True):
+            label = QLabel(text)
+            label.setWordWrap(True)
+            label.setTextFormat(Qt.TextFormat.PlainText)
+            label.setEnabled(enabled)
+            return label
+
+        def _button(text, icon, action):
+            button = QPushButton(text)
+            button.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+            if not self.appdata.system_qt_theme:
+                button.setIcon(self.widgets.get_icon_qt("general", icon))
+            button.clicked.connect(action)
+            return button
+
+        def _group(title, rows):
+            group = self.widgets.create_group_widget(title)
+            for label, widgets in rows:
+                group.layout().addWidget(self.widgets.create_row_widget(label, widgets, vertical=True))
+            layout.addWidget(group)
+
+        path = mcpserver.find_server()
+        info, problem = None, self._("Not installed")
+        if path:
+            try:
+                info = mcpserver.inspect_server(path)
+            except mcpserver.MCPError as e:
+                problem = str(e)
+
+        intro = self._("Lets an AI assistant, such as Claude Code, read and change your Razer devices. It runs on this computer, and only while the assistant uses it.")
+        if not info:
+            _group(self._("MCP Server"), [("", [_text(intro)]),
+                                          (self._("Status"), [_text(problem), _button(self._("How to Install"), "external", lambda: webbrowser.open(self.MCP_URL))])])
+            layout.addStretch()
+            self.set_cursor_normal()
+            return
+
+        _group(self._("MCP Server"), [
+            ("", [_text(intro)]),
+            (self._("Status"), [_text(self._("Ready, version {0}").format(info["version"]))]),
+            (self._("Location"), [_text(path)]),
+        ])
+
+        entry = mcpserver.get_claude_entry()
+        if entry == [path]:
+            claude = [_text(self._("Connected. New sessions can use it.")), _button(self._("Disconnect"), "cancel", self._disconnect_mcp)]
+        elif not mcpserver.find_claude():
+            claude = [_text(self._("Not installed"), enabled=False)]
+        elif entry:
+            claude = [_text(self._("Connected to another copy: {0}").format(" ".join(entry))),
+                      _button(self._("Use This One"), "refresh", lambda: self._change_mcp(lambda: mcpserver.connect_claude(path)))]
+        else:
+            claude = [_text(self._("Not connected")), _button(self._("Connect"), "ok", lambda: self._change_mcp(lambda: mcpserver.connect_claude(path)))]
+
+        def _copy():
+            QApplication.clipboard().setText(mcpserver.get_config(path))
+            copy_button.setText(self._("Copied"))
+
+        copy_button = _button(self._("Copy Configuration"), "clone", _copy)
+        _group(self._("Connect an AI Assistant"), [
+            ("Claude Code", claude),
+            (self._("Other Programs"), [_text(self._("Add this to the program's MCP settings.")), copy_button]),
+        ])
+
+        tools = QTreeWidget()
+        tools.setObjectName("MCPTools")
+        tools.setHeaderLabels([self._("Tool"), self._("Description")])
+        tools.setRootIsDecorated(False)
+        tools.setMinimumHeight(230)
+        for name, description in info["tools"]:
+            item = QTreeWidgetItem([name, description])
+            item.setToolTip(1, description)
+            tools.addTopLevelItem(item)
+        tools.resizeColumnToContents(0)
+        group = self.widgets.create_group_widget(self._("What It Can Do ({0})").format(len(info["tools"])))
+        group.layout().addWidget(tools)
+        layout.addWidget(group)
+
+        layout.addStretch()
+        self.set_cursor_normal()
+
+    def _change_mcp(self, change):
+        """
+        Connect or disconnect the MCP server, then show the new state.
+        """
+        self.set_cursor_busy()
+        try:
+            change()
+        except mcpserver.MCPError as e:
+            self.set_cursor_normal()
+            self.widgets.open_dialog(self.widgets.dialog_error, self._("AI Assistant (MCP)"),
+                                     self._("The connection to Claude Code couldn't be changed."), details=str(e))
+        self.open_mcp_server()
+
+    def _disconnect_mcp(self):
+        self.widgets.open_dialog(self.widgets.dialog_warning,
+                                 self._("AI Assistant (MCP)"),
+                                 self._("Disconnect the MCP server from Claude Code?"),
+                                 self._("New sessions can't control your devices. You can connect it again here."),
+                                 buttons=[QMessageBox.StandardButton.Yes, QMessageBox.StandardButton.Cancel],
+                                 default_button=QMessageBox.StandardButton.Cancel,
+                                 actions={QMessageBox.StandardButton.Yes: lambda: self._change_mcp(mcpserver.disconnect_claude)})
 
     def show_device_info(self):
         """
